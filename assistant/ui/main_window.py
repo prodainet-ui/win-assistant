@@ -3,17 +3,22 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QThreadPool, QTimer, Qt
+from PySide6.QtCore import QThreadPool, QTimer, Qt, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
+    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QTableWidget,
@@ -34,6 +39,9 @@ from assistant.safety import SafetyPolicy
 from assistant.ui.cards import ConfirmActionCard, MessageBubble, ReadResultCard
 from assistant.ui.settings_dialog import SettingsDialog
 from assistant.ui.theme import apply_theme
+from assistant import __version__
+from assistant import updater
+from assistant.ui.voice_input import VoiceInputController
 from assistant.ui.workers import TaskWorker
 
 QUICK_PROMPTS = [
@@ -52,9 +60,11 @@ class MainWindow(QMainWindow):
         config_path: Path | None = None,
         logger: ActionLogger | None = None,
         ps_runner: PowerShellRunner | None = None,
+        auto_update_check: bool = True,
+        voice_controller: VoiceInputController | None = None,
     ) -> None:
         super().__init__()
-        self.setWindowTitle("Помощник Windows")
+        self.setWindowTitle(f"Помощник Windows {__version__}")
         self.resize(960, 720)
 
         self.config = config
@@ -65,6 +75,8 @@ class MainWindow(QMainWindow):
         self.pool = QThreadPool.globalInstance()
         self._active_workers: set[TaskWorker] = set()
         self._pending_queries: dict[int, str] = {}
+        self._update_info: updater.UpdateInfo | None = None
+        self.voice = voice_controller or VoiceInputController(self)
 
         self._rebuild_runtime()
         self._build_ui()
@@ -79,6 +91,9 @@ class MainWindow(QMainWindow):
             + self.registry.capabilities_text()
         )
         self._add_chat_widget(MessageBubble(welcome, is_user=False))
+
+        if auto_update_check and self.config.check_updates:
+            QTimer.singleShot(3000, lambda: self.check_updates(manual=False))
 
     def _rebuild_runtime(self) -> None:
         self.safety = SafetyPolicy(allowed_roots=[Path(r) for r in self.config.allowed_roots])
@@ -106,6 +121,27 @@ class MainWindow(QMainWindow):
         top.addWidget(self.theme_btn)
         top.addWidget(self.settings_btn)
         root.addLayout(top)
+
+        # Полоса «Доступно обновление» (скрыта, пока обновлений нет)
+        self.update_banner = QFrame()
+        self.update_banner.setObjectName("UpdateBanner")
+        self.update_banner.setStyleSheet(
+            "QFrame#UpdateBanner { background: rgba(59,130,246,0.18); border: 1px solid rgba(59,130,246,0.55);"
+            " border-radius: 10px; }"
+        )
+        ub = QHBoxLayout(self.update_banner)
+        ub.setContentsMargins(12, 6, 8, 6)
+        self.update_label = QLabel("")
+        self.update_btn = QPushButton("Обновить")
+        self.update_btn.setObjectName("PrimaryBtn")
+        self.update_notes_btn = QPushButton("Что нового")
+        self.update_later_btn = QPushButton("Позже")
+        self.update_skip_btn = QPushButton("Пропустить версию")
+        ub.addWidget(self.update_label, 1)
+        for b in (self.update_btn, self.update_notes_btn, self.update_later_btn, self.update_skip_btn):
+            ub.addWidget(b)
+        self.update_banner.hide()
+        root.addWidget(self.update_banner)
 
         # Вкладки: Чат / Журнал
         self.tabs = QTabWidget()
@@ -146,9 +182,13 @@ class MainWindow(QMainWindow):
         self.input_edit.setPlaceholderText(
             "Например: «освободи место», «что занимает память», «очисти temp старше 3 дней»…"
         )
+        self.mic_btn = QPushButton("🎤")
+        self.mic_btn.setToolTip("Голосовой ввод: нажмите и говорите, нажмите ещё раз — стоп")
+        self.mic_btn.setFixedWidth(48)
         self.send_btn = QPushButton("Отправить")
         self.send_btn.setObjectName("PrimaryBtn")
         input_row.addWidget(self.input_edit, 1)
+        input_row.addWidget(self.mic_btn)
         input_row.addWidget(self.send_btn)
         chat_layout.addLayout(input_row)
 
@@ -190,6 +230,20 @@ class MainWindow(QMainWindow):
         self.send_btn.clicked.connect(self._on_send_clicked)
         self.input_edit.returnPressed.connect(self._on_send_clicked)
         self.tabs.currentChanged.connect(lambda idx: self._refresh_journal() if idx == 1 else None)
+        self.mic_btn.clicked.connect(self._toggle_voice)
+        self.voice.text_changed.connect(self._on_voice_text)
+        self.voice.finished.connect(self._on_voice_finished)
+        self.voice.failed.connect(self._on_voice_failed)
+        self.voice.state_changed.connect(self._on_voice_state)
+        self.update_btn.clicked.connect(self._apply_update)
+        self.update_notes_btn.clicked.connect(self._open_update_notes)
+        self.update_later_btn.clicked.connect(self.update_banner.hide)
+        self.update_skip_btn.clicked.connect(self._skip_update)
+
+    def closeEvent(self, event: Any) -> None:  # noqa: N802 — имя метода Qt
+        if self.voice.is_active:
+            self.voice.stop()
+        super().closeEvent(event)
 
     def _refresh_mode_badge(self) -> None:
         if self.router.is_online:
@@ -207,7 +261,7 @@ class MainWindow(QMainWindow):
             pass
 
     def _open_settings(self) -> None:
-        dlg = SettingsDialog(self.config, self)
+        dlg = SettingsDialog(self.config, self, on_check_updates=lambda: self.check_updates(manual=True))
         if dlg.exec():
             self.config = dlg.build_updated_config()
             save_config(self.config, self.config_path)
@@ -229,7 +283,133 @@ class MainWindow(QMainWindow):
     def _set_busy(self, busy: bool, text: str = "") -> None:
         self.send_btn.setEnabled(not busy)
         self.input_edit.setEnabled(not busy)
+        self.mic_btn.setEnabled(not busy or self.voice.is_active)
         self.status_lbl.setText(text)
+
+    # ------------------------------------------------------------ голосовой ввод (Live)
+    def _toggle_voice(self) -> None:
+        if self.voice.is_active:
+            self.voice.stop()
+            self.status_lbl.setText("Завершаю распознавание…")
+            return
+        self.input_edit.clear()
+        self.voice.start(self.config.effective_api_key(), self.config.voice_model)
+
+    def _on_voice_state(self, active: bool) -> None:
+        self.mic_btn.setText("⏹" if active else "🎤")
+        self.mic_btn.setToolTip("Остановить запись" if active else "Голосовой ввод: нажмите и говорите")
+        self.send_btn.setEnabled(not active)
+        if active:
+            self.status_lbl.setText("🎤 Говорите… Нажмите ⏹, когда закончите.")
+
+    def _on_voice_text(self, text: str) -> None:
+        self.input_edit.setText(text)
+        self.input_edit.setCursorPosition(len(text))
+
+    def _on_voice_finished(self, text: str) -> None:
+        self.status_lbl.setText("")
+        self.input_edit.setText(text)
+        if text and self.config.voice_auto_send and not self.voice.had_error:
+            self._on_send_clicked()
+        elif not text and not self.voice.had_error:
+            self.status_lbl.setText("Речь не распознана — попробуйте ещё раз ближе к микрофону.")
+
+    def _on_voice_failed(self, message: str) -> None:
+        self.status_lbl.setText("")
+        self._add_chat_widget(MessageBubble(f"🎤 {message}", is_user=False))
+
+    # ------------------------------------------------------------ автообновление
+    def _due_for_update_check(self) -> bool:
+        if not self.config.last_update_check:
+            return True
+        try:
+            last = datetime.fromisoformat(self.config.last_update_check)
+        except ValueError:
+            return True
+        return datetime.now(timezone.utc) - last > timedelta(hours=12)
+
+    def check_updates(self, manual: bool = False) -> None:
+        if not manual and not self._due_for_update_check():
+            return
+
+        def _work() -> updater.UpdateInfo | None:
+            return updater.check_for_update(__version__)
+
+        def _ok(info: updater.UpdateInfo | None) -> None:
+            self.config.last_update_check = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            try:
+                save_config(self.config, self.config_path)
+            except OSError:
+                pass
+            if info is None:
+                if manual:
+                    QMessageBox.information(self, "Обновления", f"У вас последняя версия ({__version__}).")
+                return
+            if not manual and info.version == self.config.skipped_version:
+                return
+            self.show_update(info)
+
+        def _err(msg: str) -> None:
+            if manual:
+                QMessageBox.warning(self, "Обновления", msg)
+
+        self._run_bg(_work, _ok, _err)
+
+    def show_update(self, info: updater.UpdateInfo) -> None:
+        self._update_info = info
+        installed = updater.is_installed_build()
+        self.update_label.setText(
+            f"⬆ Доступна версия {info.version} (у вас {__version__})."
+            + ("" if installed else " Портативную версию обновите со страницы релизов.")
+        )
+        self.update_btn.setText("Обновить" if installed else "Скачать")
+        self.update_banner.show()
+
+    def _open_update_notes(self) -> None:
+        url = self._update_info.page_url if self._update_info else updater.RELEASES_PAGE
+        QDesktopServices.openUrl(QUrl(url))
+
+    def _skip_update(self) -> None:
+        if self._update_info is not None:
+            self.config.skipped_version = self._update_info.version
+            try:
+                save_config(self.config, self.config_path)
+            except OSError:
+                pass
+        self.update_banner.hide()
+
+    def _apply_update(self) -> None:
+        info = self._update_info
+        if info is None:
+            return
+        if not updater.is_installed_build():
+            QDesktopServices.openUrl(QUrl(info.page_url))
+            return
+        self.update_btn.setEnabled(False)
+        self.update_label.setText(f"Скачиваю версию {info.version}…")
+
+        def _work() -> Path:
+            return updater.download_update(info)
+
+        def _ok(path: Path) -> None:
+            answer = QMessageBox.question(
+                self,
+                "Обновление готово",
+                f"Версия {info.version} скачана и проверена.\n"
+                "Программа закроется, обновится и запустится снова. Продолжить?",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                self.update_btn.setEnabled(True)
+                self.update_label.setText(f"⬆ Версия {info.version} скачана — можно обновить позже.")
+                return
+            updater.launch_installer(path)
+            QApplication.quit()
+
+        def _err(msg: str) -> None:
+            self.update_btn.setEnabled(True)
+            self.update_label.setText(f"⚠ {msg}")
+
+        self._run_bg(_work, _ok, _err)
 
     def _run_bg(self, fn: Any, on_ok: Any, on_err: Any) -> None:
         worker = TaskWorker(fn)

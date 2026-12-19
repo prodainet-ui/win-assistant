@@ -78,8 +78,71 @@ def test_main_window_initializes_offscreen(qapp: QApplication, tmp_path: Path) -
         known_project_dirs=[str(tmp_path)],
     )
     logger = ActionLogger(log_path=tmp_path / "log.jsonl")
-    win = MainWindow(config=cfg, config_path=tmp_path / "config.json", logger=logger)
-    assert win.windowTitle() == "Помощник Windows"
+    win = MainWindow(config=cfg, config_path=tmp_path / "config.json", logger=logger, auto_update_check=False)
+    assert win.windowTitle().startswith("Помощник Windows")
     assert win.tabs.count() == 2
     assert "Офлайн-режим" in win.mode_badge.text()
     win.close()
+
+
+def test_mic_button_and_update_banner(qapp: QApplication, tmp_path: Path) -> None:
+    from assistant.updater import UpdateInfo
+
+    cfg = AppConfig(gemini_api_key="", allowed_roots=[str(tmp_path)], known_project_dirs=[str(tmp_path)])
+    logger = ActionLogger(log_path=tmp_path / "log.jsonl")
+    win = MainWindow(config=cfg, config_path=tmp_path / "config.json", logger=logger, auto_update_check=False)
+    assert win.mic_btn.text() == "🎤"
+    assert win.update_banner.isHidden()
+
+    # без ключа голосовой ввод не стартует, а объясняет, что нужен ключ
+    errors: list[str] = []
+    win.voice.failed.connect(errors.append)
+    win._toggle_voice()
+    assert errors and "ключ" in errors[0]
+    assert not win.voice.is_active
+
+    win.show_update(UpdateInfo(
+        version="9.9.9", tag="v9.9.9-1", page_url="https://github.com/prodainet-ui/win-assistant/releases",
+        setup_url="https://github.com/prodainet-ui/win-assistant/releases/download/v9.9.9-1/WinAssistant-Setup.exe",
+        setup_size=1, setup_sha256="",
+    ))
+    assert not win.update_banner.isHidden()
+    assert "9.9.9" in win.update_label.text()
+    win._skip_update()
+    assert win.config.skipped_version == "9.9.9"
+    assert win.update_banner.isHidden()
+    win.close()
+
+
+def test_voice_controller_live_flow(qapp: QApplication) -> None:
+    """Контроллер передаёт промежуточный и итоговый текст в интерфейс (микрофон подменён)."""
+    from assistant.ui.voice_input import VoiceInputController
+
+    class FakeTranscriber:
+        def __init__(self, api_key, *, model, on_interim, on_final, on_error, on_closed):  # noqa: ANN001
+            self.cb = (on_interim, on_final, on_closed)
+            self.fed: list[bytes] = []
+
+        def start(self) -> None:
+            self.cb[0]("что занимает")
+            self.cb[1]("Что занимает память?")
+
+        def feed(self, data: bytes) -> None:
+            self.fed.append(data)
+
+        def stop(self) -> None:
+            self.cb[2]()
+
+    ctrl = VoiceInputController(transcriber_factory=FakeTranscriber)
+    ctrl._open_microphone = lambda: None  # type: ignore[method-assign]
+    texts: list[str] = []
+    finished: list[str] = []
+    ctrl.text_changed.connect(texts.append)
+    ctrl.finished.connect(finished.append)
+    ctrl.start("key", "gemini-3.5-transcribe-live")
+    qapp.processEvents()
+    ctrl.stop()
+    qapp.processEvents()
+    assert texts[-1] == "Что занимает память?"
+    assert finished == ["Что занимает память?"]
+    assert not ctrl.is_active

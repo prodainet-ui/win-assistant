@@ -46,6 +46,13 @@ class AppConfig:
     allowed_roots: list[str] = field(default_factory=default_allowed_roots)
     known_project_dirs: list[str] = field(default_factory=lambda: [r"C:\AI"])
     java_home: str = ""
+    # Голосовой ввод (Live)
+    voice_model: str = "gemini-3.5-transcribe-live"
+    voice_auto_send: bool = True
+    # Автообновление
+    check_updates: bool = True
+    last_update_check: str = ""
+    skipped_version: str = ""
 
     def effective_api_key(self) -> str:
         """Возвращает ключ из окружения GEMINI_API_KEY или из конфигурации."""
@@ -84,6 +91,14 @@ def load_config(config_path: Path | None = None) -> AppConfig:
         cfg.known_project_dirs = _dedupe_paths(proj_dirs)
     if isinstance(raw.get("java_home"), str):
         cfg.java_home = raw["java_home"].strip()
+    if isinstance(raw.get("voice_model"), str) and raw["voice_model"].strip():
+        cfg.voice_model = raw["voice_model"].strip()
+    for flag in ("voice_auto_send", "check_updates"):
+        if isinstance(raw.get(flag), bool):
+            setattr(cfg, flag, raw[flag])
+    for text_field in ("last_update_check", "skipped_version"):
+        if isinstance(raw.get(text_field), str):
+            setattr(cfg, text_field, raw[text_field].strip())
     return cfg
 
 

@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from typing import Callable
+
 from PySide6.QtWidgets import (
+    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -24,10 +27,15 @@ from assistant.safety import PathNotAllowedError, SafetyPolicy
 
 
 class SettingsDialog(QDialog):
-    def __init__(self, config: AppConfig, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        config: AppConfig,
+        parent: QWidget | None = None,
+        on_check_updates: Callable[[], None] | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Настройки — Помощник Windows")
-        self.resize(560, 520)
+        self.resize(600, 640)
         self._config = config
         self._policy = SafetyPolicy(allowed_roots=config.allowed_roots)
 
@@ -70,6 +78,29 @@ class SettingsDialog(QDialog):
         java_row.addWidget(self.java_home_edit)
         java_row.addWidget(java_browse_btn)
         form.addRow("JAVA_HOME (для Gradle):", java_row)
+
+        # Голосовой ввод
+        self.voice_model_edit = QLineEdit(config.voice_model)
+        form.addRow("Модель голосового ввода:", self.voice_model_edit)
+        self.voice_auto_send_chk = QCheckBox("Отправлять запрос сразу после голосового ввода")
+        self.voice_auto_send_chk.setChecked(config.voice_auto_send)
+        form.addRow("", self.voice_auto_send_chk)
+        voice_hint = QLabel("🎤 Голос распознаётся через Gemini Live (нужен ключ). Звук не сохраняется.")
+        voice_hint.setObjectName("StatusLabel")
+        voice_hint.setWordWrap(True)
+        form.addRow("", voice_hint)
+
+        # Обновления
+        upd_row = QHBoxLayout()
+        self.check_updates_chk = QCheckBox("Проверять обновления при запуске")
+        self.check_updates_chk.setChecked(config.check_updates)
+        upd_row.addWidget(self.check_updates_chk)
+        if on_check_updates is not None:
+            check_now_btn = QPushButton("Проверить сейчас")
+            check_now_btn.clicked.connect(on_check_updates)
+            upd_row.addWidget(check_now_btn)
+        upd_row.addStretch(1)
+        form.addRow("Обновления:", upd_row)
 
         layout.addLayout(form)
 
@@ -178,4 +209,9 @@ class SettingsDialog(QDialog):
             allowed_roots=roots or list(self._config.allowed_roots),
             known_project_dirs=proj_dirs,
             java_home=self.java_home_edit.text().strip(),
+            voice_model=self.voice_model_edit.text().strip() or "gemini-3.5-transcribe-live",
+            voice_auto_send=self.voice_auto_send_chk.isChecked(),
+            check_updates=self.check_updates_chk.isChecked(),
+            last_update_check=self._config.last_update_check,
+            skipped_version=self._config.skipped_version,
         )

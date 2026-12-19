@@ -43,5 +43,7 @@ Name: "{autodesktop}\Помощник Windows"; Filename: "{app}\WinAssistant.ex
 
 [Run]
 Filename: "{app}\WinAssistant.exe"; Description: "Запустить Помощник Windows"; Flags: nowait postinstall skipifsilent
+; После тихого автообновления программа запускается снова сама
+Filename: "{app}\WinAssistant.exe"; Flags: nowait; Check: WizardSilent
 
 ; Настройки и журнал в %APPDATA%\WinAssistant при удалении сохраняются (ключ, история).
