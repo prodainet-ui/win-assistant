@@ -47,14 +47,15 @@ while ($stack.Count -gt 0) {
 
 # Сортировка по размеру (самые крупные — первыми) без медленного Sort-Object
 $arr = $found.ToArray()
-$keys = New-Object 'long[]' $arr.Length
-for ($i = 0; $i -lt $arr.Length; $i++) { $keys[$i] = -$arr[$i].Length }
-[Array]::Sort($keys, $arr)
+[long[]]$keys = New-Object 'long[]' $arr.Length
+[int[]]$order = New-Object 'int[]' $arr.Length
+for ($i = 0; $i -lt $arr.Length; $i++) { $keys[$i] = -[long]$arr[$i].Length; $order[$i] = $i }
+[Array]::Sort($keys, $order)  # сортируем номера по размеру (оба массива простых типов)
 
 $limit = [Math]::Min($MaxItems, $arr.Length)
 $items = New-Object 'System.Collections.Generic.List[object]'
 for ($i = 0; $i -lt $limit; $i++) {
-    $f = $arr[$i]
+    $f = $arr[$order[$i]]
     $items.Add(@{
         path       = $f.FullName
         size_bytes = [long]$f.Length
