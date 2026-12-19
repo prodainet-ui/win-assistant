@@ -20,33 +20,29 @@ if ($Days -gt 0) {
 }
 
 # Быстрый обход через .NET: недоступные папки и ссылки (reparse points) пропускаются
-$found = New-Object 'System.Collections.Generic.List[System.IO.FileInfo]'
-$stack = New-Object 'System.Collections.Generic.Stack[System.IO.DirectoryInfo]'
-$stack.Push((New-Object System.IO.DirectoryInfo($Root)))
+$found = New-Object System.Collections.ArrayList
+$stack = New-Object System.Collections.Stack
+$stack.Push([System.IO.DirectoryInfo]::new($Root))
 while ($stack.Count -gt 0) {
     $dir = $stack.Pop()
     try { $entries = $dir.GetFileSystemInfos() } catch { continue }
     foreach ($e in $entries) {
         $attr = $e.Attributes
         if ($attr -band [System.IO.FileAttributes]::ReparsePoint) { continue }
-        if ($attr -band [System.IO.FileAttributes]::Directory) { $stack.Push([System.IO.DirectoryInfo]$e); continue }
+        if ($attr -band [System.IO.FileAttributes]::Directory) { $stack.Push($e); continue }
         if ($e.Length -lt $MinBytes) { continue }
         if ($null -ne $cutoff -and $e.LastWriteTime -lt $cutoff) { continue }
-        $found.Add([System.IO.FileInfo]$e)
+        [void]$found.Add($e)
     }
 }
 
-$arr = $found.ToArray()
-[long[]]$keys = New-Object 'long[]' $arr.Length
-[int[]]$order = New-Object 'int[]' $arr.Length
-for ($i = 0; $i -lt $arr.Length; $i++) { $keys[$i] = -[long]$arr[$i].Length; $order[$i] = $i }
-[Array]::Sort($keys, $order)  # сортируем номера по размеру (оба массива простых типов)
+$arr = @($found | Sort-Object -Property Length -Descending)
 
-$items = New-Object 'System.Collections.Generic.List[object]'
+$items = New-Object System.Collections.ArrayList
 $n = [Math]::Min($Limit, $arr.Length)
 for ($i = 0; $i -lt $n; $i++) {
-    $f = $arr[$order[$i]]
-    $items.Add(@{
+    $f = $arr[$i]
+    [void]$items.Add(@{
         path       = $f.FullName
         size_bytes = [long]$f.Length
         size_mb    = [math]::Round($f.Length / 1MB, 2)

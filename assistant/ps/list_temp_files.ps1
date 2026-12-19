@@ -18,10 +18,10 @@ if (-not (Test-Path -LiteralPath $TempPath -PathType Container)) {
 
 $cutoff = (Get-Date).AddDays(-$OlderThanDays)
 $skipMask = [System.IO.FileAttributes]::ReparsePoint -bor [System.IO.FileAttributes]::ReadOnly -bor [System.IO.FileAttributes]::System
-$found = New-Object 'System.Collections.Generic.List[System.IO.FileInfo]'
+$found = New-Object System.Collections.ArrayList
 $totalBytes = [long]0
-$stack = New-Object 'System.Collections.Generic.Stack[System.IO.DirectoryInfo]'
-$stack.Push((New-Object System.IO.DirectoryInfo($TempPath)))
+$stack = New-Object System.Collections.Stack
+$stack.Push([System.IO.DirectoryInfo]::new($TempPath))
 
 while ($stack.Count -gt 0) {
     $dir = $stack.Pop()
@@ -34,29 +34,25 @@ while ($stack.Count -gt 0) {
         $attr = $e.Attributes
         if ($attr -band [System.IO.FileAttributes]::Directory) {
             if (-not ($attr -band [System.IO.FileAttributes]::ReparsePoint)) {
-                $stack.Push([System.IO.DirectoryInfo]$e)
+                $stack.Push($e)
             }
             continue
         }
         if ($attr -band $skipMask) { continue }
         if ($e.LastWriteTime -ge $cutoff) { continue }
-        $found.Add([System.IO.FileInfo]$e)
+        [void]$found.Add($e)
         $totalBytes += $e.Length
     }
 }
 
-# Сортировка по размеру (самые крупные — первыми) без медленного Sort-Object
-$arr = $found.ToArray()
-[long[]]$keys = New-Object 'long[]' $arr.Length
-[int[]]$order = New-Object 'int[]' $arr.Length
-for ($i = 0; $i -lt $arr.Length; $i++) { $keys[$i] = -[long]$arr[$i].Length; $order[$i] = $i }
-[Array]::Sort($keys, $order)  # сортируем номера по размеру (оба массива простых типов)
+# Сортировка по размеру: самые крупные — первыми
+$arr = @($found | Sort-Object -Property Length -Descending)
 
 $limit = [Math]::Min($MaxItems, $arr.Length)
-$items = New-Object 'System.Collections.Generic.List[object]'
+$items = New-Object System.Collections.ArrayList
 for ($i = 0; $i -lt $limit; $i++) {
-    $f = $arr[$order[$i]]
-    $items.Add(@{
+    $f = $arr[$i]
+    [void]$items.Add(@{
         path       = $f.FullName
         size_bytes = [long]$f.Length
         size_mb    = [math]::Round($f.Length / 1MB, 2)

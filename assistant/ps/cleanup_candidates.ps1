@@ -14,15 +14,15 @@ function Get-FolderTotals {
     param([string]$FolderPath)
     $count = 0
     $bytes = [long]0
-    $stack = New-Object 'System.Collections.Generic.Stack[System.IO.DirectoryInfo]'
-    $stack.Push((New-Object System.IO.DirectoryInfo($FolderPath)))
+    $stack = New-Object System.Collections.Stack
+    $stack.Push([System.IO.DirectoryInfo]::new($FolderPath))
     while ($stack.Count -gt 0) {
         $dir = $stack.Pop()
         try { $entries = $dir.GetFileSystemInfos() } catch { continue }
         foreach ($e in $entries) {
             $attr = $e.Attributes
             if ($attr -band [System.IO.FileAttributes]::ReparsePoint) { continue }
-            if ($attr -band [System.IO.FileAttributes]::Directory) { $stack.Push([System.IO.DirectoryInfo]$e); continue }
+            if ($attr -band [System.IO.FileAttributes]::Directory) { $stack.Push($e); continue }
             $count++
             $bytes += $e.Length
         }
