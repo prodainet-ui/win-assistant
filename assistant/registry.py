@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -11,6 +13,19 @@ from assistant.safety import SafetyPolicy, ValidationError
 
 UNSUPPORTED_ACTION = "unsupported"
 _ALLOWED_TOP_KEYS = frozenset({"action", "params", "reply"})
+
+
+ACTION_EXAMPLES: dict[str, str] = {
+    "disk_usage": "сколько места на дисках",
+    "find_large_files": "найди большие файлы за 7 дней",
+    "top_memory": "что занимает память",
+    "cleanup_candidates": "освободи место",
+    "clean_temp": "почисти temp старше 3 дней",
+    "close_apps": "закрой notepad",
+    "stop_dev_daemons": "останови gradle и adb",
+    "open_folder": "открой папку загрузки",
+    "startup_list": "покажи автозагрузку",
+}
 
 
 class RiskLevel(str, Enum):
@@ -203,11 +218,25 @@ class ActionRegistry:
         return self._specs.get(name)
 
     def capabilities_text(self) -> str:
-        lines = ["Вот что я умею:"]
+        lines = ["Вот что я умею — напишите своими словами или как в примере:"]
         for spec in self._specs.values():
             icon = "🟢" if spec.risk is RiskLevel.READ else ("🟡" if spec.risk is RiskLevel.CHANGE else "🔴")
-            lines.append(f"  {icon} {spec.name} — {spec.title}: {spec.description}")
+            example = ACTION_EXAMPLES.get(spec.name, "")
+            sample = f" — «{example}»" if example else ""
+            lines.append(f"  {icon} {spec.title}{sample}  ({spec.name})")
+        lines.append("🟢 выполняется сразу · 🟡 и 🔴 — только после вашего «Выполнить» · 🔴 удаление только в Корзину")
         return "\n".join(lines)
+
+    def match_action_name(self, text: str) -> str | None:
+        """«clean_temp», «Clean Temp», «clean-temp» → clean_temp. Иначе None."""
+        key = re.sub(r"[\s\-]+", "_", text.strip().lower()).strip("_.!?")
+        spec = self._specs.get(key)
+        if spec is None:
+            return None
+        # Действия с обязательными параметрами (close_apps, open_folder) по одному имени не запускаем
+        if any(getattr(p, "required", False) for p in spec.params.values()):
+            return None
+        return key
 
     def export_json_schema(self) -> dict[str, Any]:
         """Экспортирует описание схемы ответа для системного промпта / валидации."""

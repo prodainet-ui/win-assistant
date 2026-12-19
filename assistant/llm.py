@@ -208,7 +208,9 @@ class OfflineKeywordRouter:
             }
 
         # 1. clean_temp (проверяем раньше cleanup_candidates)
-        if re.search(r"(очист|почист|удал|уборк)\w*\s+(temp|темп|временн)", q):
+        if re.search(r"(очист|почист|удал|уборк|чистк)\w*\s+(папк\w*\s+)?(%?temp%?|темп|временн)", q) or re.fullmatch(
+            r"(%?temp%?|темп|временные файлы)", q
+        ):
             m_days = re.search(r"старше\s+(\d+)\s*дн", q)
             params: dict[str, Any] = {}
             if m_days:
@@ -402,10 +404,31 @@ class AssistantRouter:
 
     def route(self, user_query: str) -> RouterResponse:
         capabilities = self.registry.capabilities_text()
+        direct = self.registry.match_action_name(user_query)
         try:
-            if self.gemini is not None:
-                raw_payload, model_used = self.gemini.route_raw(user_query)
-                source = "gemini"
+            if direct is not None:
+                # Пользователь написал имя действия (например, «clean_temp») — ИИ не нужен.
+                spec = self.registry.get(direct)
+                title = getattr(spec, "title", direct)
+                raw_payload = {"action": direct, "params": {}, "reply": f"{title}."}
+                model_used = "direct"
+                source = "direct"
+            elif self.gemini is not None:
+                try:
+                    raw_payload, model_used = self.gemini.route_raw(user_query)
+                    source = "gemini"
+                except (json.JSONDecodeError, ValueError):
+                    raise
+                except Exception as exc:
+                    # Нет сети / лимит / сбой Gemini — пробуем понять запрос по ключевым словам.
+                    raw_payload = self.offline.route_raw(user_query)
+                    if raw_payload.get("action") == UNSUPPORTED_ACTION:
+                        raise exc
+                    raw_payload["reply"] = (
+                        f"(Gemini недоступен — понял по ключевым словам.) {raw_payload.get('reply', '')}"
+                    ).strip()
+                    model_used = "offline-keywords"
+                    source = "offline"
             else:
                 raw_payload = self.offline.route_raw(user_query)
                 model_used = "offline-keywords"

@@ -182,3 +182,46 @@ def test_action_logger_writes_and_reads_jsonl(tmp_path: Path) -> None:
     assert len(rows) == 2
     assert rows[0]["query"] == "q2"
     assert rows[1]["query"] == "q1"
+
+
+@pytest.mark.parametrize("text", ["clean_temp", "Clean Temp", "clean-temp", "  CLEAN_TEMP "])
+def test_action_name_typed_directly_works_without_ai(
+    text: str, registry: ActionRegistry, safety_policy: SafetyPolicy, test_config: AppConfig
+) -> None:
+    calls: list = []
+    router = AssistantRouter(test_config, registry, safety_policy, model_caller=lambda m, q: calls.append(q) or "{}")
+    resp = router.route(text)
+    assert resp.accepted
+    assert resp.call is not None and resp.call.action == "clean_temp"
+    assert resp.source == "direct"
+    assert calls == []  # Gemini не вызывался
+
+
+@pytest.mark.parametrize("text", ["temp", "почисти временные файлы", "очистка папки temp", "очисти %temp%"])
+def test_offline_understands_temp_phrases(text: str, registry: ActionRegistry) -> None:
+    assert OfflineKeywordRouter(registry).route_raw(text)["action"] == "clean_temp"
+
+
+def test_gemini_failure_falls_back_to_keywords(
+    registry: ActionRegistry, safety_policy: SafetyPolicy, test_config: AppConfig
+) -> None:
+    def broken(model: str, query: str) -> str:
+        raise ConnectionError("нет сети")
+
+    router = AssistantRouter(test_config, registry, safety_policy, model_caller=broken)
+    resp = router.route("что занимает память")
+    assert resp.accepted and resp.call is not None and resp.call.action == "top_memory"
+    assert resp.source == "offline"
+    assert "Gemini недоступен" in resp.call.reply
+
+
+def test_capabilities_text_has_examples(registry: ActionRegistry) -> None:
+    text = registry.capabilities_text()
+    assert "«почисти temp старше 3 дней»" in text
+    assert "(clean_temp)" in text
+
+
+def test_action_name_with_required_params_is_not_direct(registry: ActionRegistry) -> None:
+    assert registry.match_action_name("close_apps") is None
+    assert registry.match_action_name("open_folder") is None
+    assert registry.match_action_name("disk_usage") == "disk_usage"
