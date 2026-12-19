@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Помощник Windows — наведите порядок в компьютере словами</title>
+<meta name="description" content="Настольный ИИ-помощник для Windows: пишете по-русски «освободи место» или «что занимает память» — помощник показывает, что сделает, и выполняет безопасную команду. Удаление только в Корзину.">
+<meta name="theme-color" content="#0b1220">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%233b82f6'/%3E%3Cpath d='M14 18h16v13H14zM34 18h16v13H34zM14 35h16v13H14zM34 35h16v13H34z' fill='white'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0b1220; --bg2: #0f172a; --card: rgba(255,255,255,.06); --line: rgba(255,255,255,.12);
+    --text: #e6edf7; --muted: #9aa8bf; --accent: #3b82f6; --accent2: #22d3ee;
+    --green: #22c55e; --yellow: #eab308; --red: #ef4444; --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    color: var(--text); background: var(--bg); line-height: 1.6; -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(900px 500px at 15% -10%, rgba(59,130,246,.35), transparent 60%),
+      radial-gradient(700px 500px at 100% 10%, rgba(34,211,238,.18), transparent 60%),
+      radial-gradient(800px 600px at 50% 110%, rgba(99,102,241,.18), transparent 60%);
+  }
+  a { color: var(--accent2); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  /* шапка */
+  header { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(14px); background: rgba(11,18,32,.6); border-bottom: 1px solid var(--line); }
+  .nav { display: flex; align-items: center; gap: 24px; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); text-decoration: none; }
+  .logo { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 6px; }
+  .logo i { background: #fff; border-radius: 1px; }
+  .nav nav { margin-left: auto; display: flex; gap: 22px; }
+  .nav nav a { color: var(--muted); text-decoration: none; font-size: 15px; }
+  .nav nav a:hover { color: var(--text); }
+
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 12px; font-weight: 600; font-size: 16px; text-decoration: none; border: 1px solid var(--line); color: var(--text); background: var(--card); transition: transform .15s, box-shadow .15s, background .15s; }
+  .btn:hover { transform: translateY(-1px); background: rgba(255,255,255,.1); }
+  .btn.primary { background: linear-gradient(135deg, var(--accent), #6366f1); border-color: transparent; box-shadow: 0 10px 30px rgba(59,130,246,.35); color: #fff; }
+  .btn.primary:hover { box-shadow: 0 14px 36px rgba(59,130,246,.5); }
+  .btn svg { width: 20px; height: 20px; }
+
+  /* первый экран */
+  .hero > * { min-width: 0; }
+  .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; padding-top: 72px; padding-bottom: 56px; }
+  .badge { display: inline-block; padding: 6px 12px; border-radius: 999px; background: rgba(59,130,246,.15); border: 1px solid rgba(59,130,246,.35); color: #bcd3ff; font-size: 14px; margin-bottom: 18px; }
+  h1 { font-size: clamp(34px, 5vw, 54px); line-height: 1.1; margin: 0 0 18px; letter-spacing: -.02em; }
+  h1 span { background: linear-gradient(90deg, var(--accent2), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { font-size: 19px; color: var(--muted); margin: 0 0 30px; max-width: 34em; }
+  .cta { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .meta { margin-top: 14px; font-size: 14px; color: var(--muted); }
+
+  /* окно-пример */
+  .window { border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: rgba(15,23,42,.85); box-shadow: 0 30px 80px rgba(0,0,0,.5); backdrop-filter: blur(20px); }
+  .titlebar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .titlebar .dots { margin-left: auto; display: flex; gap: 16px; color: var(--muted); }
+  .chat { padding: 18px; display: flex; flex-direction: column; gap: 12px; font-size: 14px; }
+  .msg { max-width: 85%; padding: 10px 14px; border-radius: 14px; }
+  .msg.me { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+  .msg.bot { align-self: flex-start; background: rgba(255,255,255,.07); border-bottom-left-radius: 4px; }
+  .card { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: rgba(255,255,255,.04); }
+  .card-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-weight: 600; border-bottom: 1px solid var(--line); }
+  .card table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .card td { padding: 7px 12px; border-bottom: 1px solid rgba(255,255,255,.06); }
+  .card td:last-child { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .card .chk { color: var(--accent2); }
+  .card-f { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 12px; }
+  .mini { padding: 6px 12px; border-radius: 8px; font-size: 13px; border: 1px solid var(--line); background: transparent; color: var(--text); }
+  .mini.ok { background: var(--red); border-color: transparent; color: #fff; }
+  .input { margin: 0 18px 18px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 14px; }
+
+  section { padding: 64px 0; }
+  h2 { font-size: clamp(26px, 3.5vw, 36px); margin: 0 0 12px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); margin: 0 0 36px; font-size: 17px; max-width: 46em; }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+  .num { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: rgba(59,130,246,.2); color: #bcd3ff; font-weight: 700; margin-bottom: 14px; }
+  .tile h3 { margin: 0 0 8px; font-size: 18px; }
+  .tile p { margin: 0; color: var(--muted); }
+
+  .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .act { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .act b { display: block; margin-bottom: 4px; }
+  .act q { color: var(--muted); font-size: 14px; quotes: "«" "»"; }
+  .lvl { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-bottom: 8px; }
+  .lvl.g { background: rgba(34,197,94,.15); color: #86efac; }
+  .lvl.y { background: rgba(234,179,8,.15); color: #fde047; }
+  .lvl.r { background: rgba(239,68,68,.15); color: #fca5a5; }
+
+  .safety { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .safety .tile ul { margin: 0; padding-left: 20px; color: var(--muted); }
+  .safety .tile li { margin: 6px 0; }
+  .safety .tile li b { color: var(--text); font-weight: 600; }
+
+  .install { display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; align-items: start; }
+  ol.how { margin: 0; padding-left: 22px; }
+  ol.how li { margin: 10px 0; }
+  .note { border-left: 3px solid var(--yellow); background: rgba(234,179,8,.08); padding: 14px 16px; border-radius: 0 12px 12px 0; color: #f3e6b0; font-size: 15px; }
+  code { font-family: Consolas, "Cascadia Mono", monospace; font-size: .92em; background: rgba(255,255,255,.08); padding: 2px 6px; border-radius: 6px; }
+
+  details { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin-bottom: 10px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details p { color: var(--muted); margin: 10px 0 0; }
+
+  .final { text-align: center; padding-top: 72px; padding-bottom: 72px; }
+  footer { border-top: 1px solid var(--line); padding: 28px 0; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+
+  @media (max-width: 900px) {
+    .hero, .install, .safety { grid-template-columns: 1fr; }
+    .steps, .actions { grid-template-columns: 1fr 1fr; }
+    .nav nav { display: none; }
+  }
+  @media (max-width: 600px) {
+    .steps, .actions { grid-template-columns: 1fr; }
+    .hero { padding-top: 40px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#"><span class="logo"><i></i><i></i><i></i><i></i></span>Помощник Windows</a>
+    <nav>
+      <a href="#how">Как работает</a>
+      <a href="#actions">Что умеет</a>
+      <a href="#safety">Безопасность</a>
+      <a href="#install">Установка</a>
+      <a href="#faq">Вопросы</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <div>
+      <span class="badge">Версия 1 · Windows 10 и 11 · бесплатно</span>
+      <h1>Наведите порядок в компьютере <span>просто словами</span></h1>
+      <p class="lead">Напишите по-русски «освободи место» или «что занимает память». Помощник покажет, что именно сделает, и выполнит это только после вашего «Выполнить». Удалённые файлы попадают в Корзину, а не исчезают.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/prodainet-ui/win-assistant/releases/download/windows/WinAssistant.exe">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+          Скачать для Windows
+        </a>
+        <a class="btn" href="https://github.com/prodainet-ui/win-assistant">Исходный код на GitHub</a>
+      </div>
+      <p class="meta">Один файл WinAssistant.exe, установка не нужна. Работает и без интернета — по ключевым словам.</p>
+    </div>
+
+    <div class="window" aria-label="Пример работы помощника">
+      <div class="titlebar"><span class="logo" style="width:18px;height:18px;padding:4px;gap:2px;border-radius:5px"><i></i><i></i><i></i><i></i></span> Помощник Windows <span class="dots"><span>—</span><span>☐</span><span>✕</span></span></div>
+      <div class="chat">
+        <div class="msg me">Почисти temp, только старые файлы</div>
+        <div class="msg bot">Нашёл 214 файлов старше 2 дней — 1,8 ГБ. Выберите, что отправить в Корзину:</div>
+        <div class="card">
+          <div class="card-h"><span class="lvl r" style="margin:0">Удаление в Корзину</span> Очистка %TEMP%</div>
+          <table>
+            <tr><td><span class="chk">☑</span> setup_cache_2026.tmp</td><td>612 МБ</td></tr>
+            <tr><td><span class="chk">☑</span> gradle-dist-8.11.zip</td><td>148 МБ</td></tr>
+            <tr><td><span class="chk">☑</span> chrome_installer.log</td><td>2 МБ</td></tr>
+            <tr><td style="color:var(--muted)">…и ещё 211 файлов</td><td>1,0 ГБ</td></tr>
+          </table>
+          <div class="card-f"><span class="mini">Отмена</span><span class="mini ok">Выполнить</span></div>
+        </div>
+      </div>
+      <div class="input">Опишите, что сделать…</div>
+    </div>
+  </div>
+
+  <section id="how">
+    <div class="wrap">
+      <h2>Как это работает</h2>
+      <p class="sub">ИИ только понимает, чего вы хотите. Команды для компьютера заранее написаны, проверены тестами и встроены в программу.</p>
+      <div class="steps">
+        <div class="tile"><div class="num">1</div><h3>Вы пишете запрос</h3><p>Обычными словами: «найди большие файлы за неделю», «закрой всё лишнее», «покажи автозагрузку».</p></div>
+        <div class="tile"><div class="num">2</div><h3>Помощник показывает план</h3><p>Список файлов или программ с галочками, общий размер и точную команду. Ничего не происходит без вашего решения.</p></div>
+        <div class="tile"><div class="num">3</div><h3>Вы нажимаете «Выполнить»</h3><p>Команда выполняется, результат — в понятной таблице. Каждое действие записывается в журнал.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="actions">
+    <div class="wrap">
+      <h2>Что умеет в первой версии</h2>
+      <p class="sub">Девять действий. <span class="lvl g">Чтение</span> выполняется сразу, <span class="lvl y">Изменение</span> и <span class="lvl r">Удаление</span> — только после подтверждения.</p>
+      <div class="actions">
+        <div class="act"><span class="lvl g">Чтение</span><b>Место на дисках</b><q>Сколько свободно места?</q></div>
+        <div class="act"><span class="lvl g">Чтение</span><b>Большие файлы</b><q>Найди файлы больше 500 МБ за неделю</q></div>
+        <div class="act"><span class="lvl g">Чтение</span><b>Что занимает память</b><q>Почему всё тормозит?</q></div>
+        <div class="act"><span class="lvl g">Чтение</span><b>Что можно очистить</b><q>Освободи место</q></div>
+        <div class="act"><span class="lvl r">Удаление в Корзину</span><b>Очистка временных файлов</b><q>Почисти temp старше 3 дней</q></div>
+        <div class="act"><span class="lvl y">Изменение</span><b>Закрыть программы</b><q>Закрой всё лишнее</q></div>
+        <div class="act"><span class="lvl y">Изменение</span><b>Остановить Gradle и adb</b><q>Освободи память после сборки</q></div>
+        <div class="act"><span class="lvl g">Чтение</span><b>Открыть папку</b><q>Открой «Загрузки»</q></div>
+        <div class="act"><span class="lvl g">Чтение</span><b>Автозагрузка</b><q>Что запускается вместе с Windows?</q></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="safety">
+    <div class="wrap">
+      <h2>Безопасность — главное</h2>
+      <p class="sub">Помощник сделан так, чтобы ошибка ИИ не могла навредить компьютеру.</p>
+      <div class="safety">
+        <div class="tile">
+          <h3>ИИ не пишет команды</h3>
+          <ul>
+            <li><b>Только выбор из списка.</b> Модель выбирает одно из девяти действий и его параметры; всё остальное отклоняется.</li>
+            <li><b>Готовые скрипты.</b> Все команды PowerShell встроены в программу и покрыты тестами.</li>
+            <li><b>Двойная проверка.</b> Пути и процессы проверяются и в программе, и в самом скрипте.</li>
+          </ul>
+        </div>
+        <div class="tile">
+          <h3>Ничего важного не трогает</h3>
+          <ul>
+            <li><b>Удаление только в Корзину</b> — файл всегда можно вернуть. Занятые файлы пропускаются.</li>
+            <li><b>Системные папки закрыты:</b> Windows, Program Files, ProgramData, корни дисков, сетевые пути.</li>
+            <li><b>Системные процессы защищены.</b> Закрываются только ваши программы с окном.</li>
+            <li><b>Ключ Gemini хранится у вас</b> в профиле Windows и никуда не отправляется, кроме Google.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap install">
+      <div>
+        <h2>Установка за минуту</h2>
+        <ol class="how">
+          <li>Скачайте <a href="https://github.com/prodainet-ui/win-assistant/releases/download/windows/WinAssistant.exe">WinAssistant.exe</a> и запустите его.</li>
+          <li>Попробуйте сразу: «сколько места на дисках». Без ключа помощник понимает запросы по ключевым словам.</li>
+          <li>Для свободных формулировок вставьте бесплатный ключ Gemini в «⚙ Настройки». Ключ создаётся за минуту в <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.</li>
+        </ol>
+      </div>
+      <div class="note">
+        <b>Windows может показать «Windows защитила ваш компьютер».</b> Так бывает с программами без платной цифровой подписи. Нажмите «Подробнее» → «Выполнить в любом случае». Исходный код открыт на GitHub — его можно проверить или собрать самостоятельно.
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>Вопросы</h2>
+      <details><summary>Это бесплатно?</summary><p>Да. Программа бесплатна, а бесплатного уровня Gemini (Flash Lite — до 500 запросов в день) с запасом хватает для личного использования.</p></details>
+      <details><summary>Нужен ли интернет?</summary><p>Нет. Без интернета и ключа работает офлайн-режим по ключевым словам. Интернет нужен только для понимания свободных формулировок через Gemini.</p></details>
+      <details><summary>Что отправляется в Google?</summary><p>Только текст вашего запроса — чтобы выбрать действие. Списки файлов, пути и содержимое дисков не отправляются.</p></details>
+      <details><summary>Можно ли отменить удаление?</summary><p>Да. Файлы попадают в Корзину Windows — откройте её и нажмите «Восстановить». Журнал всех действий хранится в <code>%APPDATA%\WinAssistant\log.jsonl</code>.</p></details>
+      <details><summary>Будет ли голосовой ввод?</summary><p>Запланирован во второй версии вместе с новыми действиями.</p></details>
+    </div>
+  </section>
+
+  <div class="wrap final">
+    <h2>Попробуйте прямо сейчас</h2>
+    <p class="sub" style="margin:0 auto 28px">Один файл, без установки, без регистрации.</p>
+    <a class="btn primary" href="https://github.com/prodainet-ui/win-assistant/releases/download/windows/WinAssistant.exe">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+      Скачать WinAssistant.exe
+    </a>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Помощник Windows · сделано на Python, PySide6 и Gemini</span>
+    <span><a href="https://github.com/prodainet-ui/win-assistant">GitHub</a> · <a href="https://github.com/prodainet-ui/win-assistant/releases">Все версии</a></span>
+  </div>
+</footer>
+
+</body>
+</html>

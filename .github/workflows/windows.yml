@@ -1,0 +1,62 @@
+name: Сборка для Windows
+# Постоянная ссылка: https://github.com/prodainet-ui/win-assistant/releases/download/windows/WinAssistant.exe
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['site/**', '.github/workflows/pages.yml', '*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+
+      - name: Зависимости
+        run: pip install -r requirements.txt
+
+      - name: Тесты
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q
+
+      - name: Сборка WinAssistant.exe
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name WinAssistant --add-data "assistant\ps;assistant\ps" app.py
+
+      - name: Версия
+        id: v
+        shell: bash
+        run: echo "version=$(python -c 'import assistant; print(assistant.__version__)')" >> "$GITHUB_OUTPUT"
+
+      - name: Публикация версии в Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.version }}-${{ github.run_number }}
+          name: Помощник Windows ${{ steps.v.outputs.version }}
+          body: |
+            Скачайте **WinAssistant.exe** и запустите его — установка не нужна.
+            Если Windows покажет «Windows защитила ваш компьютер», нажмите «Подробнее» → «Выполнить в любом случае».
+          files: dist/WinAssistant.exe
+          make_latest: true
+
+      # Постоянная ссылка на свежую сборку: .../releases/download/windows/WinAssistant.exe
+      - name: Обновление постоянной ссылки
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows
+          name: Помощник Windows — последняя версия
+          body: |
+            Здесь всегда лежит самая свежая сборка.
+            Скачайте **WinAssistant.exe** и запустите его. Если Windows покажет «Windows защитила ваш компьютер», нажмите «Подробнее» → «Выполнить в любом случае».
+          files: dist/WinAssistant.exe
+          overwrite_files: true
+          make_latest: false
