@@ -32,6 +32,7 @@ def run(params: dict[str, Any], ctx: ActionContext) -> ActionResult:
             "GradleCachePath": str(gradle_cache_path),
             "IncludeRecycleBin": include_rb,
         },
+        timeout=300,
     )
     rows = as_list(data.get("items"))
     total_bytes = sum(int(r.get("size_bytes") or 0) for r in rows)

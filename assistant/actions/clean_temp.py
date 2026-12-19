@@ -17,6 +17,8 @@ from assistant.powershell import as_list
 from assistant.registry import RiskLevel
 from assistant.safety import SafetyError
 
+MAX_ITEMS = 2000  # за один раз: крупнейшие файлы; остальные — повторным запуском
+
 PLAN_COLUMNS = [
     ("size_mb", "Размер (МБ)"),
     ("modified", "Изменён"),
@@ -43,7 +45,7 @@ def default_recycle_batch(paths: list[Path], allowed_root: Path, ctx: ActionCont
         "recycle_files.ps1",
         params={"AllowedRoot": str(allowed_root)},
         stdin_data=str_paths,
-        timeout=180,
+        timeout=900,
     )
 
 
@@ -56,10 +58,13 @@ def preview(params: dict[str, Any], ctx: ActionContext) -> ActionPlan:
 
     data = ctx.ps.run_script(
         "list_temp_files.ps1",
-        params={"TempPath": str(temp_path), "OlderThanDays": older_than_days},
+        params={"TempPath": str(temp_path), "OlderThanDays": older_than_days, "MaxItems": MAX_ITEMS},
+        timeout=180,
     )
     raw_items = as_list(data.get("items"))
     skipped_locked = int(data.get("skipped_locked") or 0)
+    total_count = int(data.get("total_count") or 0)
+    total_all_bytes = int(data.get("total_bytes") or 0)
 
     items: list[CandidateItem] = []
     total_bytes = 0
@@ -89,10 +94,19 @@ def preview(params: dict[str, Any], ctx: ActionContext) -> ActionPlan:
         )
 
     locked_note = f" Пропущено занятых файлов: {skipped_locked}." if skipped_locked else ""
-    summary = (
-        f"Найдено файлов в {temp_path} старше {older_than_days} дн.: "
-        f"{len(items)} ({format_mb(total_bytes)}). Удаление — только в Корзину.{locked_note}"
-    )
+    if total_count > len(items):
+        summary = (
+            f"Найдено файлов в {temp_path} старше {older_than_days} дн.: {total_count} "
+            f"({format_mb(total_all_bytes)}). Показаны {len(items)} самых крупных ({format_mb(total_bytes)}) — "
+            f"после очистки запустите её ещё раз для остальных. Удаление — только в Корзину. "
+            f"Занятые файлы будут пропущены.{locked_note}"
+        )
+    else:
+        summary = (
+            f"Найдено файлов в {temp_path} старше {older_than_days} дн.: "
+            f"{len(items)} ({format_mb(total_bytes)}). Удаление — только в Корзину. "
+            f"Занятые файлы будут пропущены.{locked_note}"
+        )
     cmd_preview = ctx.ps.format_command_preview(
         "recycle_files.ps1",
         params={"AllowedRoot": str(temp_path)},

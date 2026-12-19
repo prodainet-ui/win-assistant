@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -329,3 +330,49 @@ class TestStopDevDaemons:
 
         cfg_empty = AppConfig(java_home="")
         assert resolve_java_home(cfg_empty, home_dir=tmp_path / "home", env_java_home="") == home_jdk
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="нужен настоящий PowerShell")
+class TestListTempFilesFast:
+    def _make_old_files(self, folder: Path, count: int) -> None:
+        old_ts = time.time() - 10 * 86400
+        for i in range(count):
+            sub = folder / f"d{i % 20}"
+            sub.mkdir(parents=True, exist_ok=True)
+            f = sub / f"f{i}.tmp"
+            f.write_bytes(b"x" * (i % 50 + 1))
+            os.utime(f, (old_ts, old_ts))
+
+    def test_limits_list_and_reports_totals(
+        self, tmp_allowed_root: Path, test_config: AppConfig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        temp_dir = tmp_allowed_root / "temp"
+        self._make_old_files(temp_dir, 30)
+        monkeypatch.setattr(clean_temp, "MAX_ITEMS", 10)
+        ctx = ActionContext(
+            config=test_config,
+            safety=SafetyPolicy(allowed_roots=[tmp_allowed_root]),
+            ps=PowerShellRunner(),
+            temp_dir=temp_dir,
+        )
+        plan = clean_temp.preview({"older_than_days": 2}, ctx)
+        assert len(plan.items) == 10
+        assert "30" in plan.summary and "Показаны 10" in plan.summary
+        sizes = [item.size_bytes for item in plan.items]
+        assert sizes == sorted(sizes, reverse=True)  # самые крупные — первыми
+
+    def test_many_files_scanned_quickly(self, tmp_allowed_root: Path, test_config: AppConfig) -> None:
+        temp_dir = tmp_allowed_root / "temp"
+        self._make_old_files(temp_dir, 3000)
+        ctx = ActionContext(
+            config=test_config,
+            safety=SafetyPolicy(allowed_roots=[tmp_allowed_root]),
+            ps=PowerShellRunner(),
+            temp_dir=temp_dir,
+        )
+        started = time.monotonic()
+        plan = clean_temp.preview({"older_than_days": 2}, ctx)
+        elapsed = time.monotonic() - started
+        assert len(plan.items) == 2000
+        assert "3000" in plan.summary
+        assert elapsed < 30, f"предпросмотр занял {elapsed:.1f} с"

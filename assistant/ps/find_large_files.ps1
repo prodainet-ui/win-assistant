@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)][string]$Root,
     [long]$MinBytes = 104857600,
     [int]$Days = 0,
@@ -19,22 +19,38 @@ if ($Days -gt 0) {
     $cutoff = (Get-Date).AddDays(-$Days)
 }
 
-$files = Get-ChildItem -LiteralPath $Root -File -Recurse -Force -ErrorAction SilentlyContinue |
-    Where-Object {
-        $_.Length -ge $MinBytes -and ($null -eq $cutoff -or $_.LastWriteTime -ge $cutoff)
-    } |
-    Sort-Object Length -Descending |
-    Select-Object -First $Limit
+# Быстрый обход через .NET: недоступные папки и ссылки (reparse points) пропускаются
+$found = New-Object 'System.Collections.Generic.List[System.IO.FileInfo]'
+$stack = New-Object 'System.Collections.Generic.Stack[System.IO.DirectoryInfo]'
+$stack.Push((New-Object System.IO.DirectoryInfo($Root)))
+while ($stack.Count -gt 0) {
+    $dir = $stack.Pop()
+    try { $entries = $dir.GetFileSystemInfos() } catch { continue }
+    foreach ($e in $entries) {
+        $attr = $e.Attributes
+        if ($attr -band [System.IO.FileAttributes]::ReparsePoint) { continue }
+        if ($attr -band [System.IO.FileAttributes]::Directory) { $stack.Push([System.IO.DirectoryInfo]$e); continue }
+        if ($e.Length -lt $MinBytes) { continue }
+        if ($null -ne $cutoff -and $e.LastWriteTime -lt $cutoff) { continue }
+        $found.Add([System.IO.FileInfo]$e)
+    }
+}
 
-$items = @()
-foreach ($f in @($files)) {
-    if ($null -eq $f) { continue }
-    $items += @{
+$arr = $found.ToArray()
+$keys = New-Object 'long[]' $arr.Length
+for ($i = 0; $i -lt $arr.Length; $i++) { $keys[$i] = -$arr[$i].Length }
+[Array]::Sort($keys, $arr)
+
+$items = New-Object 'System.Collections.Generic.List[object]'
+$n = [Math]::Min($Limit, $arr.Length)
+for ($i = 0; $i -lt $n; $i++) {
+    $f = $arr[$i]
+    $items.Add(@{
         path       = $f.FullName
         size_bytes = [long]$f.Length
         size_mb    = [math]::Round($f.Length / 1MB, 2)
         modified   = $f.LastWriteTime.ToString('yyyy-MM-dd HH:mm')
-    }
+    })
 }
 
 @{ items = @($items) } | ConvertTo-Json -Compress -Depth 6

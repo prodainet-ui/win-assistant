@@ -26,7 +26,7 @@ def run(params: dict[str, Any], ctx: ActionContext) -> ActionResult:
         "Days": int(days) if days is not None else 0,
         "Limit": limit,
     }
-    data = ctx.ps.run_script("find_large_files.ps1", params=ps_params)
+    data = ctx.ps.run_script("find_large_files.ps1", params=ps_params, timeout=300)
     rows = as_list(data.get("items"))
     period_note = f", изменённых за {days} дн." if days is not None else ""
     return ActionResult(

@@ -9,6 +9,27 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
+# Быстрый обход папки через .NET: недоступные папки и ссылки (reparse points) пропускаются
+function Get-FolderTotals {
+    param([string]$FolderPath)
+    $count = 0
+    $bytes = [long]0
+    $stack = New-Object 'System.Collections.Generic.Stack[System.IO.DirectoryInfo]'
+    $stack.Push((New-Object System.IO.DirectoryInfo($FolderPath)))
+    while ($stack.Count -gt 0) {
+        $dir = $stack.Pop()
+        try { $entries = $dir.GetFileSystemInfos() } catch { continue }
+        foreach ($e in $entries) {
+            $attr = $e.Attributes
+            if ($attr -band [System.IO.FileAttributes]::ReparsePoint) { continue }
+            if ($attr -band [System.IO.FileAttributes]::Directory) { $stack.Push([System.IO.DirectoryInfo]$e); continue }
+            $count++
+            $bytes += $e.Length
+        }
+    }
+    return @($count, $bytes)
+}
+
 function Measure-FolderInfo {
     param([string]$Category, [string]$FolderPath)
     if ([string]::IsNullOrWhiteSpace($FolderPath) -or -not (Test-Path -LiteralPath $FolderPath -PathType Container)) {
@@ -20,10 +41,9 @@ function Measure-FolderInfo {
             size_mb     = 0.0
         }
     }
-    $m = Get-ChildItem -LiteralPath $FolderPath -File -Recurse -Force -ErrorAction SilentlyContinue |
-        Measure-Object -Property Length -Sum
-    $count = if ($null -ne $m.Count) { [int]$m.Count } else { 0 }
-    $bytes = if ($null -ne $m.Sum) { [long]$m.Sum } else { [long]0 }
+    $t = Get-FolderTotals -FolderPath $FolderPath
+    $count = [int]$t[0]
+    $bytes = [long]$t[1]
     return @{
         category    = $Category
         path        = $FolderPath
@@ -58,9 +78,8 @@ if ($IncludeRecycleBin -eq 1) {
                     if (-not $entry.IsFolder) {
                         $rbBytes += [long]$entry.Size
                     } elseif (Test-Path -LiteralPath $entry.Path -PathType Container) {
-                        $sub = Get-ChildItem -LiteralPath $entry.Path -File -Recurse -Force -ErrorAction SilentlyContinue |
-                            Measure-Object -Property Length -Sum
-                        if ($null -ne $sub.Sum) { $rbBytes += [long]$sub.Sum }
+                        $sub = Get-FolderTotals -FolderPath $entry.Path
+                        $rbBytes += [long]$sub[1]
                     }
                 } catch {
                     # Пропускаем недоступный элемент корзины
