@@ -145,13 +145,13 @@
       <h1>Наведите порядок в компьютере <span>просто словами</span></h1>
       <p class="lead">Напишите по-русски «освободи место» или «что занимает память». Помощник покажет, что именно сделает, и выполнит это только после вашего «Выполнить». Удалённые файлы попадают в Корзину, а не исчезают.</p>
       <div class="cta">
-        <a class="btn primary" href="https://github.com/prodainet-ui/win-assistant/releases/download/windows/WinAssistant.exe">
+        <a class="btn primary" href="https://github.com/prodainet-ui/win-assistant/releases/download/windows/WinAssistant-Setup.exe">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
           Скачать для Windows
         </a>
         <a class="btn" href="https://github.com/prodainet-ui/win-assistant">Исходный код на GitHub</a>
       </div>
-      <p class="meta">Один файл WinAssistant.exe, установка не нужна. Работает и без интернета — по ключевым словам.</p>
+      <p class="meta">Установщик без прав администратора: ярлыки в «Пуске» и на рабочем столе. Нужна версия без установки? <a href="https://github.com/prodainet-ui/win-assistant/releases/download/windows/WinAssistant.exe">Портативный WinAssistant.exe</a></p>
     </div>
 
     <div class="window" aria-label="Пример работы помощника">
@@ -235,7 +235,7 @@
       <div>
         <h2>Установка за минуту</h2>
         <ol class="how">
-          <li>Скачайте <a href="https://github.com/prodainet-ui/win-assistant/releases/download/windows/WinAssistant.exe">WinAssistant.exe</a> и запустите его.</li>
+          <li>Скачайте <a href="https://github.com/prodainet-ui/win-assistant/releases/download/windows/WinAssistant-Setup.exe">WinAssistant-Setup.exe</a>, запустите и нажмите «Установить». Права администратора не нужны.</li>
           <li>Попробуйте сразу: «сколько места на дисках». Без ключа помощник понимает запросы по ключевым словам.</li>
           <li>Для свободных формулировок вставьте бесплатный ключ Gemini в «⚙ Настройки». Ключ создаётся за минуту в <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.</li>
         </ol>
@@ -253,16 +253,18 @@
       <details><summary>Нужен ли интернет?</summary><p>Нет. Без интернета и ключа работает офлайн-режим по ключевым словам. Интернет нужен только для понимания свободных формулировок через Gemini.</p></details>
       <details><summary>Что отправляется в Google?</summary><p>Только текст вашего запроса — чтобы выбрать действие. Списки файлов, пути и содержимое дисков не отправляются.</p></details>
       <details><summary>Можно ли отменить удаление?</summary><p>Да. Файлы попадают в Корзину Windows — откройте её и нажмите «Восстановить». Журнал всех действий хранится в <code>%APPDATA%\WinAssistant\log.jsonl</code>.</p></details>
+      <details><summary>Как удалить программу?</summary><p>«Параметры» → «Приложения» → «Помощник Windows» → «Удалить». Ваши настройки и журнал в <code>%APPDATA%\WinAssistant</code> остаются — их можно удалить вручную.</p></details>
+      <details><summary>Можно без установки?</summary><p>Да: скачайте <a href="https://github.com/prodainet-ui/win-assistant/releases/download/windows/WinAssistant.exe">портативный WinAssistant.exe</a> и запускайте откуда угодно, например с флешки. Он стартует чуть медленнее установленной версии.</p></details>
       <details><summary>Будет ли голосовой ввод?</summary><p>Запланирован во второй версии вместе с новыми действиями.</p></details>
     </div>
   </section>
 
   <div class="wrap final">
     <h2>Попробуйте прямо сейчас</h2>
-    <p class="sub" style="margin:0 auto 28px">Один файл, без установки, без регистрации.</p>
-    <a class="btn primary" href="https://github.com/prodainet-ui/win-assistant/releases/download/windows/WinAssistant.exe">
+    <p class="sub" style="margin:0 auto 28px">Установка за минуту, без регистрации и прав администратора.</p>
+    <a class="btn primary" href="https://github.com/prodainet-ui/win-assistant/releases/download/windows/WinAssistant-Setup.exe">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
-      Скачать WinAssistant.exe
+      Скачать установщик
     </a>
   </div>
 </main>

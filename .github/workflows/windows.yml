@@ -1,5 +1,5 @@
 name: Сборка для Windows
-# Постоянная ссылка: https://github.com/prodainet-ui/win-assistant/releases/download/windows/WinAssistant.exe
+# Постоянные ссылки: .../releases/download/windows/WinAssistant-Setup.exe (установщик) и .../WinAssistant.exe (портативная)
 
 on:
   push:
@@ -29,13 +29,27 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q
 
-      - name: Сборка WinAssistant.exe
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name WinAssistant --add-data "assistant\ps;assistant\ps" app.py
-
       - name: Версия
         id: v
         shell: bash
         run: echo "version=$(python -c 'import assistant; print(assistant.__version__)')" >> "$GITHUB_OUTPUT"
+
+      # Для установщика — папка (быстрый запуск), для портативной версии — один файл
+      - name: Сборка для установщика (папка)
+        run: pyinstaller --noconfirm --clean --onedir --windowed --name WinAssistant --add-data "assistant\ps;assistant\ps" --workpath build-dir app.py
+
+      - name: Сборка портативной версии (один файл)
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name WinAssistant --add-data "assistant\ps;assistant\ps" --workpath build-one --distpath dist-portable app.py
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc "/DAppVersion=${{ steps.v.outputs.version }}" installer\WinAssistant.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item dist-portable\WinAssistant.exe dist\WinAssistant.exe
+          Get-ChildItem dist -File | Format-Table Name, Length
 
       - name: Публикация версии в Releases
         uses: softprops/action-gh-release@v2
@@ -43,9 +57,12 @@ jobs:
           tag_name: v${{ steps.v.outputs.version }}-${{ github.run_number }}
           name: Помощник Windows ${{ steps.v.outputs.version }}
           body: |
-            Скачайте **WinAssistant.exe** и запустите его — установка не нужна.
+            **WinAssistant-Setup.exe** — установщик (рекомендуется): ярлыки в «Пуске» и на рабочем столе, удаление через «Параметры Windows».
+            **WinAssistant.exe** — портативная версия без установки.
             Если Windows покажет «Windows защитила ваш компьютер», нажмите «Подробнее» → «Выполнить в любом случае».
-          files: dist/WinAssistant.exe
+          files: |
+            dist/WinAssistant-Setup.exe
+            dist/WinAssistant.exe
           make_latest: true
 
       # Постоянная ссылка на свежую сборку: .../releases/download/windows/WinAssistant.exe
@@ -56,7 +73,10 @@ jobs:
           name: Помощник Windows — последняя версия
           body: |
             Здесь всегда лежит самая свежая сборка.
-            Скачайте **WinAssistant.exe** и запустите его. Если Windows покажет «Windows защитила ваш компьютер», нажмите «Подробнее» → «Выполнить в любом случае».
-          files: dist/WinAssistant.exe
+            **WinAssistant-Setup.exe** — установщик (рекомендуется), **WinAssistant.exe** — портативная версия.
+            Если Windows покажет «Windows защитила ваш компьютер», нажмите «Подробнее» → «Выполнить в любом случае».
+          files: |
+            dist/WinAssistant-Setup.exe
+            dist/WinAssistant.exe
           overwrite_files: true
           make_latest: false

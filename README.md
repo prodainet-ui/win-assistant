@@ -1,7 +1,7 @@
 # Помощник Windows (версия 1)
 
 **Сайт:** https://prodainet-ui.github.io/win-assistant/  
-**Скачать последнюю версию:** [WinAssistant.exe](https://github.com/prodainet-ui/win-assistant/releases/download/windows/WinAssistant.exe) — установка не нужна.  
+**Скачать:** [WinAssistant-Setup.exe](https://github.com/prodainet-ui/win-assistant/releases/download/windows/WinAssistant-Setup.exe) — установщик (рекомендуется) или [WinAssistant.exe](https://github.com/prodainet-ui/win-assistant/releases/download/windows/WinAssistant.exe) — портативная версия.  
 Если Windows покажет «Windows защитила ваш компьютер», нажмите «Подробнее» → «Выполнить в любом случае».
 
 Сборка идёт автоматически в GitHub Actions после каждого изменения в ветке `main`: сначала тесты, потом `WinAssistant.exe` в разделе Releases.
