@@ -21,6 +21,7 @@ OutputBaseFilename=WinAssistant-Setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\assistant\assets\app.ico
 UninstallDisplayName=Помощник Windows
 UninstallDisplayIcon={app}\WinAssistant.exe
 CloseApplications=yes

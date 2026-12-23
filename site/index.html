@@ -6,7 +6,8 @@
 <title>Помощник Windows — наведите порядок в компьютере словами</title>
 <meta name="description" content="Настольный ИИ-помощник для Windows: пишете по-русски «освободи место» или «что занимает память» — помощник показывает, что сделает, и выполняет безопасную команду. Удаление только в Корзину.">
 <meta name="theme-color" content="#0b1220">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%233b82f6'/%3E%3Cpath d='M14 18h16v13H14zM34 18h16v13H34zM14 35h16v13H14zM34 35h16v13H34z' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <style>
   :root {
     --bg: #0b1220; --bg2: #0f172a; --card: rgba(255,255,255,.06); --line: rgba(255,255,255,.12);
@@ -127,7 +128,7 @@
 
 <header>
   <div class="wrap nav">
-    <a class="brand" href="#"><span class="logo"><i></i><i></i><i></i><i></i></span>Помощник Windows</a>
+    <a class="brand" href="#"><img src="icon.png" alt="" width="30" height="30" style="border-radius:8px">Помощник Windows</a>
     <nav>
       <a href="#how">Как работает</a>
       <a href="#actions">Что умеет</a>
@@ -155,7 +156,7 @@
     </div>
 
     <div class="window" aria-label="Пример работы помощника">
-      <div class="titlebar"><span class="logo" style="width:18px;height:18px;padding:4px;gap:2px;border-radius:5px"><i></i><i></i><i></i><i></i></span> Помощник Windows <span class="dots"><span>—</span><span>☐</span><span>✕</span></span></div>
+      <div class="titlebar"><img src="icon.png" alt="" width="18" height="18" style="border-radius:5px"> Помощник Windows <span class="dots"><span>—</span><span>☐</span><span>✕</span></span></div>
       <div class="chat">
         <div class="msg me">Почисти temp, только старые файлы</div>
         <div class="msg bot">Нашёл 214 файлов старше 2 дней — 1,8 ГБ. Выберите, что отправить в Корзину:</div>
