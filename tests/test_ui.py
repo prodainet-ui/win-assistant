@@ -80,7 +80,8 @@ def test_main_window_initializes_offscreen(qapp: QApplication, tmp_path: Path) -
     logger = ActionLogger(log_path=tmp_path / "log.jsonl")
     win = MainWindow(config=cfg, config_path=tmp_path / "config.json", logger=logger, auto_update_check=False)
     assert win.windowTitle().startswith("Помощник Windows")
-    assert win.tabs.count() == 2
+    assert win.tabs.count() == 3
+    assert [win.tabs.tabText(i) for i in range(3)] == ["Чат", "Терминал", "Журнал"]
     assert "Офлайн-режим" in win.mode_badge.text()
     win.close()
 
@@ -146,3 +147,101 @@ def test_voice_controller_live_flow(qapp: QApplication) -> None:
     assert texts[-1] == "Что занимает память?"
     assert finished == ["Что занимает память?"]
     assert not ctrl.is_active
+
+
+# ------------------------------------------------------------------ вкладка «Терминал»
+class _FakeTerminalRunner:
+    def __init__(self) -> None:
+        self.cwd = "C:\\Users\\me"
+        self.timeout = 120
+        self.ran: list[str] = []
+
+    def run(self, command: str):  # noqa: ANN201
+        from assistant.terminal import TerminalResult
+
+        self.ran.append(command)
+        return TerminalResult(command=command, stdout="вывод команды", stderr="", returncode=0,
+                              cwd=self.cwd, duration=0.1)
+
+    def stop(self) -> bool:
+        return False
+
+
+def _make_terminal(tmp_path: Path):  # noqa: ANN202
+    from assistant.ui.terminal_tab import TerminalTab
+
+    def run_sync(fn, ok, err):  # noqa: ANN001
+        try:
+            ok(fn())
+        except Exception as exc:  # noqa: BLE001
+            err(str(exc))
+
+    logger = ActionLogger(log_path=tmp_path / "log.jsonl")
+    runner = _FakeTerminalRunner()
+    tab = TerminalTab(run_bg=run_sync, logger=logger, runner=runner)  # type: ignore[arg-type]
+    return tab, runner, logger
+
+
+def test_terminal_read_command_asks_then_runs(qapp: QApplication, tmp_path: Path) -> None:
+    tab, runner, logger = _make_terminal(tmp_path)
+    tab.input_edit.setText("Get-Process | Select-Object -First 3")
+    tab.submit()
+    assert not tab.confirm_panel.isHidden()
+    assert runner.ran == []  # без подтверждения ничего не запускается
+    assert tab.risk_check.isHidden()
+    assert tab.confirm_exec_btn.isEnabled()
+    tab.confirm()
+    assert runner.ran == ["Get-Process | Select-Object -First 3"]
+    assert tab.confirm_panel.isHidden()
+    assert "вывод команды" in tab.output.toPlainText()
+    entry = logger.read_recent(limit=1)[-1]
+    assert entry["action"] == "terminal" and entry["status"] == "ok"
+
+
+def test_terminal_danger_needs_risk_checkbox(qapp: QApplication, tmp_path: Path) -> None:
+    tab, runner, _ = _make_terminal(tmp_path)
+    tab.input_edit.setText("Remove-Item C:\\AI\\old -Recurse")
+    tab.submit()
+    assert not tab.confirm_panel.isHidden()
+    assert not tab.risk_check.isHidden()
+    assert "Удаляет" in tab.confirm_reasons.text()
+    assert not tab.confirm_exec_btn.isEnabled()
+    tab.confirm()
+    assert runner.ran == []
+    tab.risk_check.setChecked(True)
+    assert tab.confirm_exec_btn.isEnabled()
+    tab.confirm()
+    assert runner.ran == ["Remove-Item C:\\AI\\old -Recurse"]
+
+
+def test_terminal_cancel_and_blocked(qapp: QApplication, tmp_path: Path) -> None:
+    tab, runner, logger = _make_terminal(tmp_path)
+    tab.input_edit.setText("Stop-Process -Name notepad")
+    tab.submit()
+    tab.cancel()
+    assert tab.confirm_panel.isHidden()
+    assert "Отменено" in tab.output.toPlainText()
+
+    tab.input_edit.setText("Format-Volume -DriveLetter D")
+    tab.submit()
+    assert tab.confirm_panel.isHidden()
+    assert "не выполнена" in tab.output.toPlainText()
+    assert runner.ran == []
+    statuses = [e["status"] for e in logger.read_recent(limit=10)]
+    assert "cancelled" in statuses and "blocked" in statuses
+
+
+def test_terminal_shows_assistant_scripts(qapp: QApplication, tmp_path: Path) -> None:
+    from assistant.powershell import RunRecord
+
+    tab, _, _ = _make_terminal(tmp_path)
+    tab.show_assistant_run(RunRecord(
+        script_name="disk_usage.ps1",
+        command="powershell.exe -NoProfile -File disk_usage.ps1",
+        stdout='{"drives": []}', returncode=0, duration=0.3,
+    ))
+    text = tab.output.toPlainText()
+    assert "PS> powershell.exe -NoProfile -File disk_usage.ps1" in text
+    assert '{"drives": []}' in text
+    tab.note_pending("Очистка %TEMP%", "powershell.exe -File recycle_files.ps1\n# stdin: 3 файла")
+    assert "ждёт вашего подтверждения" in tab.output.toPlainText()

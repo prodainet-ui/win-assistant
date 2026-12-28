@@ -108,7 +108,7 @@ QLineEdit, QPlainTextEdit, QListWidget, QTableWidget {
     padding: 6px;
     selection-background-color: #2d4e82;
 }
-QPlainTextEdit#CmdPreview {
+QPlainTextEdit#CmdPreview, QPlainTextEdit#TerminalOutput {
     font-family: "Consolas", "Courier New", monospace;
     font-size: 12px;
     color: #b8c4d9;
@@ -298,7 +298,7 @@ QLineEdit, QPlainTextEdit, QListWidget, QTableWidget {
     padding: 6px;
     selection-background-color: #bfdbfe;
 }
-QPlainTextEdit#CmdPreview {
+QPlainTextEdit#CmdPreview, QPlainTextEdit#TerminalOutput {
     font-family: "Consolas", "Courier New", monospace;
     font-size: 12px;
     color: #334155;

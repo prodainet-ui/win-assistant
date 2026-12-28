@@ -38,6 +38,7 @@ from assistant.registry import ActionRegistry, RiskLevel, UNSUPPORTED_ACTION
 from assistant.safety import SafetyPolicy
 from assistant.ui.cards import ConfirmActionCard, MessageBubble, ReadResultCard
 from assistant.ui.settings_dialog import SettingsDialog
+from assistant.ui.terminal_tab import TerminalTab
 from assistant.ui.theme import apply_theme
 from assistant import __version__
 from assistant import updater
@@ -194,8 +195,15 @@ class MainWindow(QMainWindow):
 
         self.tabs.addTab(chat_tab, "Чат")
 
+        # --- Вкладка Терминал: команды помощника с выводом + свои команды с подтверждением
+        self.terminal_tab = TerminalTab(run_bg=self._run_bg, logger=self.logger)
+        self._terminal_listener = self.terminal_tab.assistant_event.emit
+        self.ps_runner.add_listener(self._terminal_listener)
+        self.tabs.addTab(self.terminal_tab, "Терминал")
+
         # --- Вкладка Журнал ---
         journal_tab = QWidget()
+        self.journal_tab = journal_tab
         j_layout = QVBoxLayout(journal_tab)
         j_layout.setContentsMargins(8, 8, 8, 8)
         j_layout.setSpacing(8)
@@ -229,7 +237,9 @@ class MainWindow(QMainWindow):
         self.settings_btn.clicked.connect(self._open_settings)
         self.send_btn.clicked.connect(self._on_send_clicked)
         self.input_edit.returnPressed.connect(self._on_send_clicked)
-        self.tabs.currentChanged.connect(lambda idx: self._refresh_journal() if idx == 1 else None)
+        self.tabs.currentChanged.connect(
+            lambda idx: self._refresh_journal() if idx == self.tabs.indexOf(self.journal_tab) else None
+        )
         self.mic_btn.clicked.connect(self._toggle_voice)
         self.voice.text_changed.connect(self._on_voice_text)
         self.voice.finished.connect(self._on_voice_finished)
@@ -243,6 +253,8 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event: Any) -> None:  # noqa: N802 — имя метода Qt
         if self.voice.is_active:
             self.voice.stop()
+        self.terminal_tab.stop()
+        self.ps_runner.remove_listener(self._terminal_listener)
         super().closeEvent(event)
 
     def _refresh_mode_badge(self) -> None:
@@ -519,6 +531,7 @@ class MainWindow(QMainWindow):
     def _add_confirm_card(self, plan: ActionPlan, query: str) -> None:
         card = ConfirmActionCard(plan)
         self._pending_queries[id(card)] = query
+        self.terminal_tab.note_pending(plan.title, plan.command_preview)
 
         def _on_confirmed(p: ActionPlan, selected_ids: list[str]) -> None:
             self._set_busy(True, f"Выполняется {p.title}…")
@@ -557,6 +570,7 @@ class MainWindow(QMainWindow):
             self._run_bg(_do_exec, _done, _fail)
 
         def _on_cancelled(p: ActionPlan) -> None:
+            self.terminal_tab.note_cancelled(p.title)
             self.logger.log(
                 query=query,
                 action=p.action,
